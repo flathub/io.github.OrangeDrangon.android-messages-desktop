@@ -1,0 +1,69 @@
+name: Check for updates
+
+on:
+  schedule:
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.repository_owner == 'flathub'
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          persist-credentials: false
+
+      - name: Check for external data updates
+        uses: docker://ghcr.io/flathub-infra/flatpak-external-data-checker:latest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --update --edit-only io.github.OrangeDrangon.android-messages-desktop.yml
+
+      - name: Regenerate Node sources
+        run: |
+          set -euo pipefail
+          MANIFEST="io.github.OrangeDrangon.android-messages-desktop.yml"
+          if git diff --quiet -- "$MANIFEST"; then
+            exit 0
+          fi
+
+          TAG="$(yq '.modules[0].sources[0].url' "$MANIFEST" | awk -F/ '{print $NF}')"
+          NODE_EXT="$(yq '.sdk-extensions[0]' "$MANIFEST")//$(yq '.runtime-version' "$MANIFEST")"
+
+          curl -fsSL "https://raw.githubusercontent.com/OrangeDrangon/android-messages-desktop/${TAG}/pnpm-lock.yaml" -o /tmp/pnpm-lock.yaml
+          pipx run --spec "git+https://github.com/flatpak/flatpak-builder-tools.git#subdirectory=node" \
+            flatpak-node-generator --no-requests-cache pnpm /tmp/pnpm-lock.yaml \
+            --pnpm-store-version v11 \
+            --node-sdk-extension "$NODE_EXT" \
+            -o generated-sources.json
+
+      - name: Create or update pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          base: master
+          branch: automation/update-master
+          delete-branch: true
+          add-paths: |
+            io.github.OrangeDrangon.android-messages-desktop.yml
+            generated-sources.json
+          commit-message: Update application and Node sources
+          title: Update application and Node sources
+          body: |
+            Automated update from upstream release via [update.yml](https://github.com/${{ github.repository }}/blob/master/.github/workflows/update.yml).
+          committer: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
