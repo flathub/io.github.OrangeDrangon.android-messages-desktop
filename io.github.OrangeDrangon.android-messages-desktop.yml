@@ -31,9 +31,9 @@ modules:
       - ./flatpak/build-and-install.sh
     sources:
       - type: archive
-        url: https://api.github.com/repos/OrangeDrangon/android-messages-desktop/tarball/v7.1.1
+        url: https://api.github.com/repos/OrangeDrangon/android-messages-desktop/tarball/v7.2.0
         archive-type: tar-gzip
-        sha256: 48949780c49837771b5af7192d893016891fc94c1d6f3070b9949673a696076c
+        sha256: 72c493425206cf86902cb5ca7b3420476e3e4b1d90747af37bef6cd33ec34e9c
         x-checker-data:
           type: github
           repo: OrangeDrangon/android-messages-desktop
